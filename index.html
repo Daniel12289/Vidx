@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebRTC Copy-Paste Call</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; }
+        .code-box { font-family: 'Courier New', monospace; }
+    </style>
+</head>
+<body class="bg-slate-900 text-white min-h-screen p-4">
+
+<div class="max-w-2xl mx-auto space-y-6">
+
+    <!-- Header -->
+    <div class="text-center py-6">
+        <h1 class="text-3xl font-bold text-blue-400">WebRTC Voice Call</h1>
+        <p class="text-slate-400 mt-2">Copy-Paste Signaling Mode</p>
+    </div>
+
+    <!-- Role Selection -->
+    <div class="bg-slate-800 rounded-xl p-4 flex gap-4 justify-center">
+        <button onclick="setRole('a')" id="btnA" class="px-6 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 transition">I'm Side A (Caller)</button>
+        <button onclick="setRole('b')" id="btnB" class="px-6 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 transition">I'm Side B (Answerer)</button>
+    </div>
+
+    <!-- Instructions -->
+    <div id="instructions" class="bg-slate-800/50 border border-slate-700 rounded-xl p-4 text-sm text-slate-300">
+        Select your role above. Side A starts the call.
+    </div>
+
+    <!-- Step 1: Microphone -->
+    <div class="bg-slate-800 rounded-xl p-6 space-y-4">
+        <h2 class="text-xl font-semibold flex items-center gap-2">
+            <span class="bg-slate-700 w-8 h-8 rounded-full flex items-center justify-center text-sm">1</span>
+            Allow Microphone
+        </h2>
+        <button onclick="startMic()" id="micBtn" class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 rounded-lg font-semibold">
+            🎤 Enable Microphone
+        </button>
+        <div id="micStatus" class="hidden text-emerald-400 text-sm">✓ Microphone active</div>
+    </div>
+
+    <!-- Side A: Create Offer -->
+    <div id="sideA" class="hidden bg-slate-800 rounded-xl p-6 space-y-4">
+        <h2 class="text-xl font-semibold flex items-center gap-2">
+            <span class="bg-blue-600 w-8 h-8 rounded-full flex items-center justify-center text-sm">2</span>
+            Create Offer
+        </h2>
+        
+        <button onclick="createOffer()" id="createOfferBtn" class="w-full py-3 bg-blue-600 hover:bg-blue-700 rounded-lg font-semibold disabled:opacity-50">
+            Generate Connection Code
+        </button>
+
+        <div id="offerBox" class="hidden space-y-2">
+            <label class="text-sm text-slate-400">Copy this entire code and send to Side B:</label>
+            <textarea id="offerCode" readonly class="w-full h-32 bg-slate-950 border border-blue-500/30 rounded-lg p-3 code-box text-xs text-blue-300 resize-none"></textarea>
+            <button onclick="copy('offerCode')" class="text-sm text-blue-400 hover:text-blue-300">📋 Copy Code</button>
+        </div>
+
+        <div id="answerWait" class="hidden space-y-2 pt-4 border-t border-slate-700">
+            <label class="text-sm text-slate-400">Paste Side B's response code here:</label>
+            <textarea id="answerInput" class="w-full h-32 bg-slate-950 border border-purple-500/30 rounded-lg p-3 code-box text-xs text-purple-300 resize-none" placeholder='{"type":"answer",...'></textarea>
+            <button onclick="acceptAnswer()" class="w-full py-3 bg-purple-600 hover:bg-purple-700 rounded-lg font-semibold">
+                Connect Call
+            </button>
+        </div>
+    </div>
+
+    <!-- Side B: Accept Offer -->
+    <div id="sideB" class="hidden bg-slate-800 rounded-xl p-6 space-y-4">
+        <h2 class="text-xl font-semibold flex items-center gap-2">
+            <span class="bg-blue-600 w-8 h-8 rounded-full flex items-center justify-center text-sm">2</span>
+            Join Call
+        </h2>
+        
+        <div class="space-y-2">
+            <label class="text-sm text-slate-400">Paste Side A's connection code:</label>
+            <textarea id="offerInput" class="w-full h-32 bg-slate-950 border border-blue-500/30 rounded-lg p-3 code-box text-xs text-blue-300 resize-none" placeholder='{"type":"offer",...'></textarea>
+            <button onclick="acceptOffer()" class="w-full py-3 bg-blue-600 hover:bg-blue-700 rounded-lg font-semibold">
+                Process Code & Generate Response
+            </button>
+        </div>
+
+        <div id="answerBox" class="hidden space-y-2 pt-4 border-t border-slate-700">
+            <label class="text-sm text-slate-400">Copy this response and send back to Side A:</label>
+            <textarea id="answerCode" readonly class="w-full h-32 bg-slate-950 border border-purple-500/30 rounded-lg p-3 code-box text-xs text-purple-300 resize-none"></textarea>
+            <button onclick="copy('answerCode')" class="text-sm text-purple-400 hover:text-purple-300">📋 Copy Response</button>
+            <div class="text-emerald-400 text-sm pt-2">Waiting for Side A to connect...</div>
+        </div>
+    </div>
+
+    <!-- Active Call -->
+    <div id="activeCall" class="hidden bg-emerald-900/20 border border-emerald-500/30 rounded-xl p-8 text-center space-y-4">
+        <div class="text-6xl mb-4">📞</div>
+        <h2 class="text-2xl font-bold text-emerald-400">Call Connected!</h2>
+        <div id="timer" class="font-mono text-xl text-slate-300">00:00</div>
+        
+        <div class="flex justify-center gap-4 pt-4">
+            <button onclick="toggleMute()" id="muteBtn" class="px-6 py-3 bg-slate-700 hover:bg-slate-600 rounded-lg">🎤 Mute</button>
+            <button onclick="endCall()" class="px-6 py-3 bg-red-600 hover:bg-red-700 rounded-lg">❌ End Call</button>
+        </div>
+    </div>
+
+    <!-- Log -->
+    <div id="log" class="bg-black/30 rounded-lg p-3 font-mono text-xs text-slate-500 h-24 overflow-y-auto"></div>
+
+</div>
+
+<script>
+let role = null;
+let pc = null;
+let stream = null;
+let candidates = [];
+let timerInterval;
+
+function log(msg) {
+    const div = document.getElementById('log');
+    div.innerHTML += `<div>[${new Date().toLocaleTimeString()}] ${msg}</div>`;
+    div.scrollTop = div.scrollHeight;
+    console.log(msg);
+}
+
+function setRole(r) {
+    role = r;
+    document.getElementById('btnA').className = r === 'a' ? 'px-6 py-2 rounded-lg bg-blue-600' : 'px-6 py-2 rounded-lg bg-slate-700';
+    document.getElementById('btnB').className = r === 'b' ? 'px-6 py-2 rounded-lg bg-blue-600' : 'px-6 py-2 rounded-lg bg-slate-700';
+    
+    document.getElementById('sideA').classList.toggle('hidden', r !== 'a');
+    document.getElementById('sideB').classList.toggle('hidden', r !== 'b');
+    document.getElementById('instructions').textContent = r === 'a' 
+        ? 'Side A: Enable mic, then generate connection code to send to Side B.'
+        : 'Side B: Wait for code from Side A, paste it below.';
+}
+
+async function startMic() {
+    try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        document.getElementById('micBtn').disabled = true;
+        document.getElementById('micBtn').textContent = '✓ Microphone Ready';
+        document.getElementById('micStatus').classList.remove('hidden');
+        log('Microphone enabled');
+    } catch(e) {
+        alert('Need microphone access: ' + e.message);
+    }
+}
+
+function createPeer() {
+    pc = new RTCPeerConnection({
+        iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+    });
+    
+    stream.getTracks().forEach(track => pc.addTrack(track, stream));
+    
+    pc.onicecandidate = (e) => {
+        if (e.candidate) candidates.push(e.candidate);
+    };
+    
+    pc.onconnectionstatechange = () => {
+        log('Status: ' + pc.connectionState);
+        if (pc.connectionState === 'connected') showConnected();
+    };
+    
+    pc.ontrack = (e) => {
+        log('Remote audio received');
+        const audio = new Audio();
+        audio.srcObject = e.streams[0];
+        audio.play();
+    };
+    
+    return pc;
+}
+
+async function createOffer() {
+    if (!stream) return alert('Enable microphone first!');
+    
+    createPeer();
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    
+    // Wait for ICE gathering
+    log('Gathering connection info...');
+    await new Promise(resolve => {
+        setTimeout(() => {
+            if (pc.iceGatheringState === 'complete') resolve();
+            else pc.onicegatheringstatechange = () => {
+                if (pc.iceGatheringState === 'complete') resolve();
+            };
+        }, 1000);
+    });
+    
+    // Bundle offer + candidates
+    const bundle = {
+        offer: pc.localDescription,
+        candidates: candidates
+    };
+    
+    document.getElementById('offerCode').value = JSON.stringify(bundle);
+    document.getElementById('offerBox').classList.remove('hidden');
+    document.getElementById('answerWait').classList.remove('hidden');
+    document.getElementById('createOfferBtn').disabled = true;
+    log('Offer created. Copy the code and send to Side B.');
+}
+
+async function acceptOffer() {
+    if (!stream) return alert('Enable microphone first!');
+    
+    const input = document.getElementById('offerInput').value;
+    if (!input) return;
+    
+    try {
+        const bundle = JSON.parse(input);
+        
+        createPeer();
+        await pc.setRemoteDescription(bundle.offer);
+        
+        // Add candidates
+        if (bundle.candidates) {
+            for (const cand of bundle.candidates) {
+                await pc.addIceCandidate(cand);
+            }
+        }
+        
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        
+        // Wait for ICE
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        
+        const response = {
+            answer: pc.localDescription,
+            candidates: candidates
+        };
+        
+        document.getElementById('answerCode').value = JSON.stringify(response);
+        document.getElementById('answerBox').classList.remove('hidden');
+        log('Answer created. Send back to Side A.');
+        
+    } catch(e) {
+        alert('Invalid code: ' + e.message);
+    }
+}
+
+async function acceptAnswer() {
+    const input = document.getElementById('answerInput').value;
+    if (!input) return;
+    
+    try {
+        const bundle = JSON.parse(input);
+        await pc.setRemoteDescription(bundle.answer);
+        
+        if (bundle.candidates) {
+            for (const cand of bundle.candidates) {
+                await pc.addIceCandidate(cand);
+            }
+        }
+        
+        log('Connecting...');
+    } catch(e) {
+        alert('Invalid code: ' + e.message);
+    }
+}
+
+function showConnected() {
+    document.getElementById('activeCall').classList.remove('hidden');
+    document.getElementById('sideA')?.classList.add('hidden');
+    document.getElementById('sideB')?.classList.add('hidden');
+    
+    let sec = 0;
+    timerInterval = setInterval(() => {
+        sec++;
+        document.getElementById('timer').textContent = 
+            `${Math.floor(sec/60).toString().padStart(2,'0')}:${(sec%60).toString().padStart(2,'0')}`;
+    }, 1000);
+}
+
+function copy(id) {
+    const el = document.getElementById(id);
+    el.select();
+    document.execCommand('copy');
+    log('Copied to clipboard');
+    alert('Copied! Now paste it in the other window.');
+}
+
+function toggleMute() {
+    if (!stream) return;
+    const track = stream.getAudioTracks()[0];
+    track.enabled = !track.enabled;
+    document.getElementById('muteBtn').textContent = track.enabled ? '🎤 Mute' : '🎤 Unmute';
+    document.getElementById('muteBtn').classList.toggle('bg-red-600');
+}
+
+function endCall() {
+    if (pc) pc.close();
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    if (timerInterval) clearInterval(timerInterval);
+    location.reload();
+}
+
+// Default
+setRole('a');
+</script>
+
+</body>
+</html>
